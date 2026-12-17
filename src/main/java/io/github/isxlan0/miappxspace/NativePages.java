@@ -69,7 +69,7 @@ final class NativePages {
         Reflect.call(category,"setOrder",10);JavaBindings.call("pref.add",screen,category);
         HookReflect.setAdditionalInstanceField(fragment,"miapp.page",category);
         if(selected<0){
-            Object note=pref(c,"miuix.preference.PreferenceCategory","miapp.limit","最多创建 3 个分身(系统提供1个+模块额外提供2个)");Reflect.call(note,"setOrder",11);JavaBindings.call("pref.add",screen,note);
+            Object note=pref(c,"miuix.preference.PreferenceCategory","miapp.limit","最多创建 4 个分身(系统提供1个+模块额外提供3个)");Reflect.call(note,"setOrder",11);JavaBindings.call("pref.add",screen,note);
             Object defaults=pref(c,"miuix.preference.DropDownPreference","miapp.default","默认打开应用");
             JavaBindings.call("pref.add",personal,defaults);HookReflect.setAdditionalInstanceField(fragment,"miapp.default",defaults);
             // Preserve WeChat/QQ's native payment/login/share rows; unknown apps use a general default row.

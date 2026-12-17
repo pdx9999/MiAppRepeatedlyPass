@@ -12,7 +12,7 @@ static void* fixtureSymbol(void*,const char*);
 #include "../src/native/bundle_private_badge.cpp"
 #undef dlopen
 #undef dlsym
-static bool registered(int32_t user){return user==998||user==997||user==999;}
+static bool registered(int32_t user){return user==998||user==997||user==996||user==999;}
 static void* fixtureSymbol(void*,const char* name){
     return std::strcmp(name,BADGE_SYMBOL)==0?fixtureEntry:reinterpret_cast<void*>(registered);
 }
@@ -37,7 +37,7 @@ int main(){
         auto before=call(manager,&id);uint64_t fields[5];std::memcpy(fields,before.bytes,40);assert(fields[1]==998);
         fixtureEntry=entry;intercept_internal_calls();assert(original!=call&&original);
         uint32_t jump;std::memcpy(&jump,entry,4);assert(jump==0x58000050);
-        for(int32_t user:{998,997,999,0,42}){
+        for(int32_t user:{998,997,996,999,0,42}){
             auto value=call(manager,&user);std::memcpy(fields,value.bytes,40);
             uint64_t expected=registered(user)?999:user;
             assert(fields[0]==reinterpret_cast<uint64_t>(manager)&&fields[1]==expected&&fields[2]==fields[0]&&fields[3]==expected&&fields[4]==fields[0]);
