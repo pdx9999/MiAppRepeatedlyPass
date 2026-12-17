@@ -75,7 +75,7 @@ final class ProfileBackend {
                 Bundle result=new Bundle();long identity=0;boolean cleared=false;
                 try{
                     data.enforceInterface(ProfileRpc.TOKEN);
-                    String op=data.readString(),pkg=data.readString();int id=data.readInt();data.enforceNoDataAvail();
+                    String op=data.readString(),pkg=data.readString();int id=data.readInt();String name=data.readString();data.enforceNoDataAvail();
                     boolean readonly="spaces".equals(op);
                     boolean notificationPolicy=NotificationPolicyAccess.operation(op);
                     if(notificationPolicy){
@@ -96,9 +96,9 @@ final class ProfileBackend {
                             result.putIntArray("ids",spaces(CloneRegistry.read()));
                             result.putString("version",BuildConfig.VERSION_NAME);
                         }
-                        else if("instances".equals(op))execute(op,pkg,id,CloneRegistry.read(),result);
+                        else if("instances".equals(op))execute(op,pkg,id,name,CloneRegistry.read(),result);
                         else try(FileOutputStream out=new FileOutputStream(new File(Registry.DIR,"profile-control.lock"),true);FileLock lock=out.getChannel().lock()){
-                            execute(op,pkg,id,CloneRegistry.read(),result);
+                            execute(op,pkg,id,name,CloneRegistry.read(),result);
                         }
                     }
                 }catch(Throwable e){
@@ -109,11 +109,26 @@ final class ProfileBackend {
             }
         }).isEmpty())throw new IllegalStateException("XSpace system endpoint missing");
     }
-    static void execute(String op,String pkg,int id,Properties p,Bundle out)throws Exception{
+    static void execute(String op,String pkg,int id,String name,Properties p,Bundle out)throws Exception{
         if("reset-plan".equals(op)){out.putIntArray("ids",ProfileReset.plan(p));return;}
         if("reset".equals(op)){ProfileReset.remove(p);out.putBoolean("complete",true);return;}
         if(pkg==null||!Registry.PACKAGE.matcher(pkg).matches())throw new IllegalArgumentException("Invalid package");
         if("instances".equals(op)){out.putIntArray("ids",instances(pkg,p));return;}
+        if("labels".equals(op)){
+            int[] ids=instances(pkg,p);
+            String[] labels=new String[ids.length];
+            for(int i=0;i<ids.length;i++){String custom=CloneLabels.get(p,ids[i],pkg);labels[i]=custom==null?"":custom;}
+            out.putStringArray("labels",labels);return;
+        }
+        if("rename".equals(op)){
+            if(id<CloneRegistry.MIN||id>CloneRegistry.MAX)throw new SecurityException("Invalid clone target");
+            verify(id,p);
+            if(!installed(pkg,id))throw new IllegalArgumentException("Missing clone application");
+            CloneLabels.set(p,id,pkg,name);
+            CloneRegistry.write(p);
+            out.putString("label",CloneLabels.get(p,id,pkg)==null?"":CloneLabels.get(p,id,pkg));
+            return;
+        }
         if("add".equals(op)){
             if(!installed(pkg,0))throw new IllegalStateException("Original application missing");
             ApplicationInfo original=(ApplicationInfo)Reflect.call(pm,"getApplicationInfo",pkg,0L,0);

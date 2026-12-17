@@ -111,14 +111,26 @@ public final class ProfileControl {
         for(String k:new HashSet<>(p.stringPropertyNames()))if(k.startsWith("app."+id+"."))p.remove(k);CloneRegistry.write(p);
         LauncherCleanup.repair(true);
     }
+    static void rename(String packageName,int id,String name,Properties p)throws Exception{
+        pkg(packageName);ready();
+        if(id<CloneRegistry.MIN||id>CloneRegistry.MAX)throw new IllegalArgumentException("分身空间 ID 需为 996..999");
+        verify(id,p,id!=999);
+        if(!installed(packageName,id))throw new IllegalStateException("该分身空间尚未安装此应用");
+        CloneLabels.set(p,id,packageName,name);
+        CloneRegistry.write(p);
+        CloneLabels.apply(p);
+        String label=CloneLabels.get(p,id,packageName);
+        System.out.println(label==null?"已清除自定义名称":("已重命名为：\""+label+"\""));
+    }
     public static void main(String[] a){
         try{
             if(android.os.Process.myUid()!=0)throw new SecurityException("Root required");
             if(a.length==2&&a[0].equals("health")){ModuleHealth.update(new File(a[1]));System.exit(0);return;}
-            if(a.length==0||a[0].equals("help")){System.out.println("MiApp XSpace "+BuildConfig.VERSION_NAME+"\nstatus | list | create-space ID | create PACKAGE ID | start PACKAGE ID | remove PACKAGE ID | remove-space ID | recover ID | boot-spaces | reset-plan | remove-all | launcher-plan | repair-launcher\n顺序为 999（应用2，系统分身）、998（应用3）、997（应用4）、996（应用5）；每个应用最多四个分身。删除会清除对应数据。");return;}
+            if(a.length==0||a[0].equals("help")){System.out.println("MiApp XSpace "+BuildConfig.VERSION_NAME+"\nstatus | list | create-space ID | create PACKAGE ID | start PACKAGE ID | remove PACKAGE ID | remove-space ID | recover ID | boot-spaces | reset-plan | remove-all | launcher-plan | repair-launcher | rename PACKAGE ID NAME | rename-clear PACKAGE ID | apply-labels\n顺序为 999（应用2，系统分身）、998（应用3）、997（应用4）、996（应用5）；每个应用最多四个分身。删除会清除对应数据。");return;}
             if(a[0].equals("status")){System.out.println("System hook active: "+Control.ready());try{ready();System.out.println("Mode: native-clone-profiles");}catch(Exception e){System.out.println(e.getMessage());}System.out.println(Control.run(CMD,"user","list","-v","--all"));return;}
             if(a[0].equals("list")){Properties p=CloneRegistry.read();for(String k:new TreeSet<>(p.stringPropertyNames()))System.out.println(k+"="+p.getProperty(k));return;}
             if(a[0].equals("refresh-titles")){LauncherTitles.refresh();return;}
+            if(a[0].equals("apply-labels")){CloneLabels.apply(CloneRegistry.read());return;}
             Registry.DIR.mkdirs();
             try(FileOutputStream f=new FileOutputStream(new File(Registry.DIR,"profile-control.lock"),true);FileLock l=f.getChannel().lock()){
                 Properties p=CloneRegistry.read();String cmd=a[0];
@@ -143,6 +155,12 @@ public final class ProfileControl {
                 }else if(cmd.equals("remove-all")){
                     ProfileReset.remove(p);
                     LauncherCleanup.repair(true);
+                }else if(cmd.equals("rename")){
+                    if(a.length<4)throw new IllegalArgumentException("用法：rename PACKAGE ID NAME");
+                    rename(a[1],id(a[2]),String.join(" ",Arrays.copyOfRange(a,3,a.length)),p);
+                }else if(cmd.equals("rename-clear")){
+                    if(a.length<3)throw new IllegalArgumentException("用法：rename-clear PACKAGE ID");
+                    rename(a[1],id(a[2]),"",p);
                 }else throw new IllegalArgumentException("Unknown command or wrong arguments; use help");
             }
         }catch(Throwable e){e.printStackTrace(System.err);System.exit(1);}

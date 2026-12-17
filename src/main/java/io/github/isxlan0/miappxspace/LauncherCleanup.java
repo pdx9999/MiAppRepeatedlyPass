@@ -107,4 +107,23 @@ final class LauncherCleanup {
             Control.run("/system/bin/am","start","--user","0","-a","android.intent.action.MAIN","-c","android.intent.category.HOME");
         }
     }
+    static void restartHome()throws Exception{
+        if(android.os.Process.myUid()!=0)throw new SecurityException("Root required for launcher restart");
+        Control.run("/system/bin/am","force-stop","--user","0","com.miui.home");
+        boolean runtimeStopped=false;
+        try{
+            if("running".equals(Control.run("/system/bin/getprop","init.svc.hyos_spawner"))){
+                Control.run("/system/bin/setprop","ctl.stop","hyos_spawner");runtimeStopped=true;
+            }
+            for(int i=0;i<40;i++){
+                java.lang.Process child=new ProcessBuilder("/system/bin/pidof","com.miui.home").start();
+                if(child.waitFor()!=0)break;
+                if(i==39)throw new IOException("Launcher still running; refusing restart");
+                SystemClock.sleep(100);
+            }
+        }finally{
+            if(runtimeStopped)Control.run("/system/bin/setprop","ctl.start","hyos_spawner");
+            Control.run("/system/bin/am","start","--user","0","-a","android.intent.action.MAIN","-c","android.intent.category.HOME");
+        }
+    }
 }

@@ -11,11 +11,17 @@ import java.util.*;
 final class LauncherTitles {
     static final File DIRECTORY=new File("/data/user_de/0/com.miui.home/files");
     static final File LABELS=new File(DIRECTORY,"miapp-owner-labels.tsv");
-    static int refresh()throws Exception{
-        if(android.os.Process.myUid()!=0)throw new SecurityException("Root required for owner labels");
+    static Context systemContext()throws Exception{
         if(Looper.myLooper()==null)Looper.prepare();
         Object thread=Class.forName("android.app.ActivityThread").getMethod("systemMain").invoke(null);
-        Context context=(Context)Reflect.call(thread,"getSystemContext");
+        return (Context)Reflect.call(thread,"getSystemContext");
+    }
+    static int homeUid()throws Exception{
+        return systemContext().getPackageManager().getApplicationInfo("com.miui.home",0).uid;
+    }
+    static int refresh()throws Exception{
+        if(android.os.Process.myUid()!=0)throw new SecurityException("Root required for owner labels");
+        Context context=systemContext();
         PackageManager pm=context.getPackageManager();
         int homeUid=pm.getApplicationInfo("com.miui.home",0).uid;
         TreeMap<String,String> labels=new TreeMap<>();
@@ -36,6 +42,7 @@ final class LauncherTitles {
             Control.run("/system/bin/restorecon",temp.getPath());
             Os.rename(temp.getPath(),LABELS.getPath());
         }finally{temp.delete();}
+        CloneLabels.publish(CloneRegistry.read(),homeUid);
         System.out.println("Published "+labels.size()+" owner labels for Runtime desktop");return labels.size();
     }
 }

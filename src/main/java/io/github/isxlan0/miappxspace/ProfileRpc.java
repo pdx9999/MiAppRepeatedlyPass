@@ -7,10 +7,13 @@ final class ProfileRpc {
     static final int TRANSACTION=0x4d584301;
     static final String TOKEN="io.github.isxlan0.miappxspace.rpc.v1";
     static Bundle call(String operation,String pkg,int user)throws Exception{
+        return call(operation,pkg,user,"");
+    }
+    static Bundle call(String operation,String pkg,int user,String name)throws Exception{
         IBinder service=(IBinder)Class.forName("android.os.ServiceManager").getMethod("getService",String.class).invoke(null,"user");
         Parcel in=Parcel.obtain(),out=Parcel.obtain();
         try{
-            in.writeInterfaceToken(TOKEN);in.writeString(operation);in.writeString(pkg);in.writeInt(user);
+            in.writeInterfaceToken(TOKEN);in.writeString(operation);in.writeString(pkg);in.writeInt(user);in.writeString(name==null?"":name);
             if(!service.transact(TRANSACTION,in,out,0))throw new IllegalStateException("XSpace system extension unavailable; reboot required");
             out.readException();Bundle result=out.readBundle(ProfileRpc.class.getClassLoader());
             if(result==null||result.containsKey("error"))throw new IllegalStateException(result==null?"Empty system reply":result.getString("error"));
