@@ -98,6 +98,20 @@ final class SecurityUi {
         ProfileStartup.boot(ProfileBackend.service("activity","android.app.IActivityManager"),
                             ProfileBackend.service("user","android.os.IUserManager"),id);
     }
+    static void renameDialog(Context c,String pkg,int id,String current,Runnable after){
+        LinearLayout box=new LinearLayout(c);box.setPadding(dp(c,20),dp(c,8),dp(c,20),dp(c,8));
+        EditText input=new EditText(c);input.setText(current);input.setSingleLine(true);input.setSelectAllOnFocus(true);
+        box.addView(input,new LinearLayout.LayoutParams(-1,-2));
+        new AlertDialog.Builder(c)
+            .setTitle("重命名分身")
+            .setView(box)
+            .setPositiveButton("确定",(dialog,which)->{
+                String name=input.getText().toString().trim();
+                async(c,"正在重命名…",()->{ProfileRpc.call("rename",pkg,id,name);},after);
+            })
+            .setNegativeButton("取消",null)
+            .show();
+    }
     static void chooser(Object runner,Intent outer,String pkg,int[] ids)throws Exception{
         Activity activity=(Activity)JavaBindings.get("resolver.activity",runner);Context context=activity;
         Intent original=outer.getParcelableExtra("android.intent.extra.xspace_resolver_activity_original_intent");
@@ -119,14 +133,16 @@ final class SecurityUi {
         CheckBox remember=new CheckBox(context);remember.setText("下次默认选择此项，不再提示");
         LinearLayout list=new LinearLayout(context);list.setOrientation(LinearLayout.VERTICAL);
         CharSequence label=context.getPackageManager().getApplicationLabel(context.getPackageManager().getApplicationInfo(pkg,0));
-        for(int id:ids){
+        String[] labels=ProfileRpc.call("labels",pkg,-1).getStringArray("labels");
+        for(int index=0;index<ids.length;index++){
+            int id=ids[index];
             LinearLayout row=new LinearLayout(context);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(context,8),dp(context,12),dp(context,8),dp(context,12));
             ImageView image=new ImageView(context);
             android.graphics.drawable.Drawable fresh=context.getPackageManager().getApplicationIcon(pkg);
             image.setImageDrawable(id==0?fresh:context.getPackageManager().getUserBadgedIcon(fresh,(UserHandle)HookReflect.newInstance(UserHandle.class,id)));
             row.addView(image,new LinearLayout.LayoutParams(dp(context,48),dp(context,48)));
-            TextView text=new TextView(context);text.setText(CloneSlots.label(label,id));text.setTextSize(17);text.setPadding(dp(context,16),0,0,0);row.addView(text);
-            row.setContentDescription(label+"，"+name(id));row.setOnClickListener(v->{
+            TextView text=new TextView(context);text.setText(CloneLabels.display(labels,index,id,label));text.setTextSize(17);text.setPadding(dp(context,16),0,0,0);row.addView(text);
+            row.setContentDescription(CloneLabels.display(labels,index,id,label)+"，"+name(id));row.setOnClickListener(v->{
                 try{
                     if(remember.isChecked())prefs.edit().putInt(savedKey,id).apply();
                     launch(runner,original,outer,id);

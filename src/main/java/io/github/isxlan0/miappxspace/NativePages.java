@@ -105,19 +105,27 @@ final class NativePages {
             return true;
         });
     }
+    static int indexOf(int[] ids,int id){for(int i=0;i<ids.length;i++)if(ids[i]==id)return i;return -1;}
     static void refresh(Object fragment)throws Exception{
         Context c=(Context)Reflect.call(fragment,"getContext");Activity activity=(Activity)Reflect.call(fragment,"getActivity");
         if(activity==null||!SecurityUi.valid(c))return;
         String pkg=activity.getIntent().getStringExtra("package_name");int selected=activity.getIntent().getIntExtra(USER,-1);
         int[] ids=ProfileRpc.call("instances",pkg,-1).getIntArray("ids");
+        String[] labels=ProfileRpc.call("labels",pkg,-1).getStringArray("labels");
         CharSequence label=c.getPackageManager().getApplicationLabel(c.getPackageManager().getApplicationInfo(pkg,0));
         Object category=HookReflect.getAdditionalInstanceField(fragment,"miapp.page");JavaBindings.call("pref.clear",category);
         if(selected>=0){
-            Object start=pref(c,"miuix.preference.TextPreference","miapp.start","启动 "+CloneSlots.label(label,selected));JavaBindings.call("pref.add",category,start);
+            String current=CloneLabels.display(labels,indexOf(ids,selected),selected,label);
+            Object start=pref(c,"miuix.preference.TextPreference","miapp.start","启动 "+current);JavaBindings.call("pref.add",category,start);
             listener(start,"setOnPreferenceClickListener",value->{SecurityUi.start(c,pkg,selected);return true;});
+            Object rename=pref(c,"miuix.preference.TextPreference","miapp.rename","重命名这个分身");JavaBindings.call("pref.add",category,rename);
+            listener(rename,"setOnPreferenceClickListener",value->{
+                SecurityUi.renameDialog(c,pkg,selected,current,()->{try{refresh(fragment);}catch(Exception e){SecurityUi.message(c,e);}});
+                return true;
+            });
             Object remove=pref(c,"miuix.preference.TextPreference","miapp.remove","删除这个分身");JavaBindings.call("pref.add",category,remove);
             listener(remove,"setOnPreferenceClickListener",value->{
-                Reflect.call(remove,"setTitle","确认删除 "+CloneSlots.label(label,selected));Reflect.call(remove,"setSummary","删除会清除这个分身的全部应用数据，再次点击确认。");
+                Reflect.call(remove,"setTitle","确认删除 "+current);Reflect.call(remove,"setSummary","删除会清除这个分身的全部应用数据，再次点击确认。");
                 listener(remove,"setOnPreferenceClickListener",again->{SecurityUi.async(c,"正在删除分身…",()->{
                     Bundle result=ProfileRpc.call("remove",pkg,selected);if(result.getBoolean("stock"))StockClone.change(c,pkg,false);
                 },activity::finish);return true;});return true;
@@ -126,7 +134,7 @@ final class NativePages {
         int next=-1;try{next=CloneSlots.next(ids);}catch(IllegalStateException ignored){}
         for(int id:CloneSlots.USERS){
             boolean exists=CloneSlots.contains(ids,id);
-            Object row=pref(c,"miuix.preference.TextPreference","miapp.user."+id,CloneSlots.label(label,id));
+            Object row=pref(c,"miuix.preference.TextPreference","miapp.user."+id,CloneLabels.display(labels,indexOf(ids,id),id,label));
             android.graphics.drawable.Drawable icon=c.getPackageManager().getApplicationIcon(pkg);
             int size=c.getResources().getDimensionPixelSize(JavaBindings.resource("dimen/xspace_resolve_app_icon_size"));
             android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(size,size,android.graphics.Bitmap.Config.ARGB_8888);

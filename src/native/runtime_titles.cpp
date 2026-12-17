@@ -44,8 +44,41 @@ static std::string owner_label(const std::string& package){
     auto found=labels.find(package);return found==labels.end()?std::string():found->second;
 }
 
+#ifndef MIAPP_CLONE_LABELS_PATH
+#define MIAPP_CLONE_LABELS_PATH "/data/user_de/0/com.miui.home/files/miapp-clone-labels.tsv"
+#endif
+static std::unordered_map<std::string,std::string> cloneLabels;
+static ino_t cloneLabelInode=0;
+static std::string clone_label(const std::string& package,int32_t user){
+    std::lock_guard<std::mutex> guard(labelsMutex);
+    const char* path=MIAPP_CLONE_LABELS_PATH;struct stat state{};
+    if(!stat(path,&state)&&state.st_ino!=cloneLabelInode){
+        FILE* file=std::fopen(path,"r");
+        if(file){
+            std::unordered_map<std::string,std::string> next;char line[8192];
+            while(std::fgets(line,sizeof(line),file)){
+                char* first=std::strchr(line,'\t');if(!first)continue;*first++=0;
+                char* second=std::strchr(first,'\t');if(!second)continue;*second++=0;
+                size_t n=std::strlen(second);while(n&&(second[n-1]=='\n'||second[n-1]=='\r'))second[--n]=0;
+                if(n&&n<4096)next.emplace(std::string(line)+"\t"+std::string(first),second);
+            }
+            std::fclose(file);cloneLabels.swap(next);cloneLabelInode=state.st_ino;
+        }
+    }
+    auto found=cloneLabels.find(package+"\t"+std::to_string(user));
+    return found==cloneLabels.end()?std::string():found->second;
+}
+
 static bool valid_string(const uint64_t* s,size_t bound){
     return s[0]!=UINT64_MAX&&s[0]<=bound&&s[2]&&s[2]<=s[0]&&s[1]>=4096;
+}
+static void set_owned(uint8_t* slot,const uint64_t* base){
+    uint64_t old[3];std::memcpy(old,slot,24);
+    if(old[0]!=UINT64_MAX&&(old[0]>65536||old[2]>old[0]||(old[0]&&old[1]<4096)))return;
+    size_t n=base[2];auto data=static_cast<char*>(std::malloc(n?n:1));if(!data)return;
+    if(n)std::memcpy(data,reinterpret_cast<void*>(base[1]),n);
+    if(old[0]!=UINT64_MAX&&old[0])std::free(reinterpret_cast<void*>(old[1]));
+    const uint64_t out[]={n,reinterpret_cast<uint64_t>(data),n};std::memcpy(slot,out,24);
 }
 static void replace_owned(uint8_t* slot,const uint64_t* base,char suffix){
     uint64_t old[3];std::memcpy(old,slot,24);
@@ -61,11 +94,18 @@ static void numbered_item(void* item,void* serializer){
     if(tag==1&&user>=996&&user<=999&&Security_is_xspace_user_id(user)){
         uint64_t pkg[3];std::memcpy(pkg,bytes+0x60,24);
         if(valid_string(pkg,4096)){
-            auto name=owner_label(std::string(reinterpret_cast<const char*>(pkg[1]),pkg[2]));
-            if(!name.empty()){
-                const uint64_t owner[]={name.size(),reinterpret_cast<uint64_t>(name.data()),name.size()};
-                char suffix=static_cast<char>('0'+1001-user);
-                replace_owned(bytes+0x30,owner,suffix);replace_owned(bytes+0x48,owner,suffix);
+            std::string package(reinterpret_cast<const char*>(pkg[1]),pkg[2]);
+            auto custom=clone_label(package,user);
+            if(!custom.empty()){
+                const uint64_t name[]={custom.size(),reinterpret_cast<uint64_t>(custom.data()),custom.size()};
+                set_owned(bytes+0x30,name);set_owned(bytes+0x48,name);
+            }else{
+                auto name=owner_label(package);
+                if(!name.empty()){
+                    const uint64_t owner[]={name.size(),reinterpret_cast<uint64_t>(name.data()),name.size()};
+                    char suffix=static_cast<char>('0'+1001-user);
+                    replace_owned(bytes+0x30,owner,suffix);replace_owned(bytes+0x48,owner,suffix);
+                }
             }
         }
     }
@@ -80,6 +120,19 @@ static void numbered_activity(uint64_t* out,const char* package,size_t length,in
     void* handle=getUser(info);if(!handle)return;
     int32_t user=getId(handle);
     if(user<996||user>999||!Security_is_xspace_user_id(user))return;
+    // Custom clone name replaces the whole label; otherwise append the numeric suffix.
+    auto custom=clone_label(std::string(package,length),user);
+    if(!custom.empty()){
+        if(out[0]!=UINT64_MAX&&out[0])std::free(reinterpret_cast<void*>(out[1]));
+        size_t size=custom.size();auto title=static_cast<char*>(std::malloc(size?size:1));if(!title)return;
+        if(size)std::memcpy(title,custom.data(),size);
+        out[0]=size;out[1]=reinterpret_cast<uint64_t>(title);out[2]=size;
+        static unsigned clogs=0;
+        if(__atomic_fetch_add(&clogs,1,__ATOMIC_RELAXED)<24)
+            __android_log_print(ANDROID_LOG_INFO,"MiAppRuntimeTitles","Custom label user=%d package=%.*s title=%.*s",user,
+                                static_cast<int>(length),package,static_cast<int>(size),title);
+        return;
+    }
     // Original get_text returns an owned Option<String> [capacity,pointer,length]
     // in the current locale. The bridge consumes and frees it after serialization.
     // This path appends to the current resource label without consulting the map.

@@ -27,6 +27,16 @@ while [ -d "$MODDIR" ] && [ ! -f "$MODDIR/disable" ] && [ ! -f "$MODDIR/remove" 
       last_state="$current_state"
     fi
   fi
+  # Custom clone names live in the registry; publish + restart only when it changed
+  # and the published file is older (covers UI rename, avoids double restarts).
+  registry_file="/data/system/miapp_xspace/clones.properties"
+  [ -d /data/system/miapp_instances ] && registry_file="/data/system/miapp_instances/clones.properties"
+  labels_file="/data/user_de/0/com.miui.home/files/miapp-clone-labels.tsv"
+  registry_ts=$(stat -c '%Y' "$registry_file" 2>/dev/null || echo 0)
+  labels_ts=$(stat -c '%Y' "$labels_file" 2>/dev/null || echo 0)
+  if [ "$registry_ts" -gt "$labels_ts" ] 2>/dev/null; then
+    "$MODDIR/bin/miapp" apply-labels > "$MODDIR/labels.log" 2>&1 || true
+  fi
   sleep 15
 done
 if [ -d "$MODDIR" ]; then miapp_description "已禁用/待卸载：重启后生效"; fi
