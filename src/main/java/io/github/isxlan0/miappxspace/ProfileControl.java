@@ -113,7 +113,7 @@ public final class ProfileControl {
     }
     static void rename(String packageName,int id,String name,Properties p)throws Exception{
         pkg(packageName);ready();
-        if(id<CloneRegistry.MIN||id>CloneRegistry.MAX)throw new IllegalArgumentException("分身空间 ID 需为 996..999");
+        if(!CloneSlots.allowed(id))throw new IllegalArgumentException("分身空间 ID 需为 996..999");
         verify(id,p,id!=999);
         if(!installed(packageName,id))throw new IllegalStateException("该分身空间尚未安装此应用");
         CloneLabels.set(p,id,packageName,name);

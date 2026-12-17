@@ -121,7 +121,7 @@ final class ProfileBackend {
             out.putStringArray("labels",labels);return;
         }
         if("rename".equals(op)){
-            if(id<CloneRegistry.MIN||id>CloneRegistry.MAX)throw new SecurityException("Invalid clone target");
+            if(!CloneSlots.allowed(id))throw new SecurityException("Invalid clone target");
             verify(id,p);
             if(!installed(pkg,id))throw new IllegalArgumentException("Missing clone application");
             CloneLabels.set(p,id,pkg,name);
