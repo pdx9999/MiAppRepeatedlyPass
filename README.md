@@ -24,6 +24,7 @@
 
 - [x] 在系统自带分身之外，额外提供三个分身位置
 - [x] 可在系统「应用双开」页面创建和管理分身
+- [x] 支持给每个分身自定义显示名称（桌面图标、双开列表、选择弹窗均生效）
 
 > 💡 如有功能建议或使用问题，欢迎通过 [GitHub Issues](https://github.com/isxlan0/MiAppRepeatedlyPass/issues) 反馈。
 
@@ -208,6 +209,9 @@ $M create mark.via 999
 $M create mark.via 998
 $M create mark.via 997
 $M create mark.via 996
+$M rename mark.via 998 "微信小号"   # 重命名 998 分身
+$M rename-clear mark.via 998        # 清除自定义名，恢复默认编号
+$M apply-labels                     # 发布自定义名并重启桌面
 ```
 
 <br/>
