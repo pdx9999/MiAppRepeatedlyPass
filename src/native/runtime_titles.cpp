@@ -91,15 +91,24 @@ static void replace_owned(uint8_t* slot,const uint64_t* base,char suffix){
 static void numbered_item(void* item,void* serializer){
     auto bytes=static_cast<uint8_t*>(item);uint32_t tag;int32_t user;
     std::memcpy(&tag,bytes+0x200,4);std::memcpy(&user,bytes+0x204,4);
-    if(tag==1&&user>=996&&user<=999&&Security_is_xspace_user_id(user)){
+    if(tag==1&&user>=996&&user<=999){
+        bool known=Security_is_xspace_user_id(user);
         uint64_t pkg[3];std::memcpy(pkg,bytes+0x60,24);
         if(valid_string(pkg,4096)){
             std::string package(reinterpret_cast<const char*>(pkg[1]),pkg[2]);
             auto custom=clone_label(package,user);
             if(!custom.empty()){
+                // The published clone-label TSV is module-owned: any (package,user)
+                // row there is a genuine module clone, so trust it even if the
+                // reverse-engineered ownership predicate denies this slot.
                 const uint64_t name[]={custom.size(),reinterpret_cast<uint64_t>(custom.data()),custom.size()};
                 set_owned(bytes+0x30,name);set_owned(bytes+0x48,name);
-            }else{
+                static unsigned ilogs=0;
+                if(__atomic_fetch_add(&ilogs,1,__ATOMIC_RELAXED)<24)
+                    __android_log_print(ANDROID_LOG_INFO,"MiAppRuntimeTitles","Item custom user=%d known=%d package=%.*s title=%.*s",user,
+                                        static_cast<int>(known),static_cast<int>(package.size()),package.c_str(),
+                                        static_cast<int>(custom.size()),custom.c_str());
+            }else if(known){
                 auto name=owner_label(package);
                 if(!name.empty()){
                     const uint64_t owner[]={name.size(),reinterpret_cast<uint64_t>(name.data()),name.size()};
@@ -119,8 +128,10 @@ static void numbered_activity(uint64_t* out,const char* package,size_t length,in
     if(!info)return;
     void* handle=getUser(info);if(!handle)return;
     int32_t user=getId(handle);
-    if(user<996||user>999||!Security_is_xspace_user_id(user))return;
-    // Custom clone name replaces the whole label; otherwise append the numeric suffix.
+    if(user<996||user>999)return;
+    bool known=Security_is_xspace_user_id(user);
+    // Custom clone name replaces the whole label; TSV is module-owned, so it does
+    // not depend on the ownership predicate.
     auto custom=clone_label(std::string(package,length),user);
     if(!custom.empty()){
         if(out[0]!=UINT64_MAX&&out[0])std::free(reinterpret_cast<void*>(out[1]));
@@ -129,10 +140,12 @@ static void numbered_activity(uint64_t* out,const char* package,size_t length,in
         out[0]=size;out[1]=reinterpret_cast<uint64_t>(title);out[2]=size;
         static unsigned clogs=0;
         if(__atomic_fetch_add(&clogs,1,__ATOMIC_RELAXED)<24)
-            __android_log_print(ANDROID_LOG_INFO,"MiAppRuntimeTitles","Custom label user=%d package=%.*s title=%.*s",user,
-                                static_cast<int>(length),package,static_cast<int>(size),title);
+            __android_log_print(ANDROID_LOG_INFO,"MiAppRuntimeTitles","Activity custom user=%d known=%d package=%.*s title=%.*s",user,
+                                static_cast<int>(known),static_cast<int>(length),package,static_cast<int>(size),title);
         return;
     }
+    // Default numeric suffix only applies to a verified module clone.
+    if(!known)return;
     // Original get_text returns an owned Option<String> [capacity,pointer,length]
     // in the current locale. The bridge consumes and frees it after serialization.
     // This path appends to the current resource label without consulting the map.
